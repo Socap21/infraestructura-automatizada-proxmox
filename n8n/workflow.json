@@ -1,0 +1,161 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "524b0958-7b7a-4552-a0f3-e995ab2e37d0",
+      "name": "When clicking 'Execute workflow'"
+    },
+    {
+      "parameters": {
+        "url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [220, 0],
+      "id": "eac8df80-214e-4b51-9fa3-c07a2d70e809",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    iso_url: \"local:iso/debian-13.3.0-amd64-netinst.iso\",\n    iso_filename: \"debian-13.3.0-amd64-netinst.iso\",\n    message: \"Usando ISO local en Proxmox - sin descarga\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "id": "ecb7055c-5420-43ec-b7ef-6f12b9b29db1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "=cd /home/ubuntu/packer-templates/debian && packer build -var \"iso_url={{ $json.iso_url }}\" -var-file=\"/home/ubuntu/packer-templates/debian/secret.pkrvars.hcl\" debian.pkr.hcl 2>&1",
+        "cwd": "/home/ubuntu/packer-templates/debian"
+      },
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [660, 0],
+      "id": "83bef63b-cd68-4d40-b189-0210ae6ae449",
+      "name": "Execute a command",
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "hop6ayG5s6G36bnm",
+          "name": "SSH Private Key account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "mauropat0102@gmail.com",
+        "toEmail": "mauropat0102@gmail.com",
+        "subject": "✅ Template Debian creado exitosamente en Proxmox",
+        "emailType": "html",
+        "message": "<h2>✅ Build Exitoso</h2>\n<p>El template de Debian fue creado exitosamente en Proxmox.</p>\n<ul>\n  <li><b>Template:</b> debian-13-template</li>\n  <li><b>ISO:</b> {{ $('Code in JavaScript').item.json.iso_filename }}</li>\n  <li><b>VM ID:</b> 9000</li>\n  <li><b>Fecha:</b> {{ $now }}</li>\n  <li><b>Output:</b> {{ $('Execute a command').item.json.stdout }}</li>\n</ul>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, -100],
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "Email Exito",
+      "credentials": {
+        "smtp": {
+          "id": "REEMPLAZA_CON_TU_ID_SMTP",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "mauropat0102@gmail.com",
+        "toEmail": "mauropat0102@gmail.com",
+        "subject": "❌ ERROR - Falló creación Template Debian",
+        "emailType": "html",
+        "message": "<h2>❌ Build Fallido</h2>\n<p>La construcción del template de Debian ha fallado.</p>\n<ul>\n  <li><b>ISO:</b> {{ $('Code in JavaScript').item.json.iso_filename }}</li>\n  <li><b>Fecha:</b> {{ $now }}</li>\n  <li><b>Error:</b> {{ $json.error.message }}</li>\n</ul>\n<p>Revise los logs en el servidor Ubuntu: /tmp/packer-debug.log</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 100],
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "name": "Email Error",
+      "credentials": {
+        "smtp": {
+          "id": "REEMPLAZA_CON_TU_ID_SMTP",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Execute a command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a command": {
+      "main": [
+        [
+          {
+            "node": "Email Exito",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7dccfa54bbf18e72f86c2fb6650212a59477eea9377c834170f17aa9bb621c91"
+  },
+  "id": "62IyXrNZRx4LhtFA",
+  "tags": []
+}

@@ -1,0 +1,32 @@
+# Archivos secretos — NUNCA subir a GitHub
+secret.pkrvars.hcl
+*.pkrvars.hcl
+!*.pkrvars.hcl.example
+
+# Logs de Packer
+packer-debug.log
+*.log
+
+# Archivos temporales de Packer
+packer_cache/
+packer-manifest.json
+
+# Variables de entorno
+.env
+.env.*
+
+# Sistemas operativos
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Credenciales SSH
+*.pem
+*.key
+id_rsa
+id_ed25519
