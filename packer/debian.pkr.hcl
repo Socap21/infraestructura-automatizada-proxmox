@@ -1,6 +1,6 @@
 variable "proxmox_url" {
   type    = string
-  default = "https://192.168.100.10:8006/api2/json"
+  default = "https://<TU_IP_PROXMOX>:8006/api2/json"
 }
 
 variable "proxmox_token_id" {
@@ -68,12 +68,12 @@ source "proxmox-iso" "debian" {
     "<tab><wait2>",
     "auto=true priority=critical ",
     "netcfg/disable_autoconfig=true ",
-    "netcfg/get_ipaddress=192.168.100.50 ",
+    "netcfg/get_ipaddress=<IP_VM_BUILD> ",
     "netcfg/get_netmask=255.255.255.0 ",
-    "netcfg/get_gateway=192.168.100.1 ",
-    "netcfg/get_nameservers=8.8.8.8 ",
+    "netcfg/get_gateway=<TU_GATEWAY> ",
+    "netcfg/get_nameservers=<TU_DNS> ",
     "netcfg/confirm_static=true ",
-    "preseed/url=http://192.168.100.20:8100/preseed.cfg ",
+    "preseed/url=http://<TU_IP_UBUNTU>:8100/preseed.cfg ",
     "hostname=debian-template ",
     "domain=local ",
     "interface=auto ",
@@ -82,7 +82,7 @@ source "proxmox-iso" "debian" {
 
   ssh_username           = "root"
   ssh_password           = "Admin2024"
-  ssh_host               = "192.168.100.50"
+  ssh_host               = "<IP_VM_BUILD>"
   ssh_timeout            = "90m"
   ssh_handshake_attempts = 200
   ssh_port               = 22

@@ -21,6 +21,7 @@
 - [Uso](#-uso)
 - [Flujo n8n](#-flujo-n8n)
 - [Resultados](#-resultados)
+- [Seguridad](#-seguridad)
 - [Autor](#-autor)
 
 ---
@@ -46,23 +47,25 @@ El proceso completo corre de forma autónoma en ~50 minutos sin intervención hu
 │                                                     │
 │  ┌──────────────────────┐  ┌──────────────────────┐ │
 │  │    Proxmox VE 8.4    │  │   Ubuntu Server      │ │
-│  │   192.168.100.10     │  │   192.168.100.20     │ │
+│  │   PROXMOX_HOST_IP    │  │   UBUNTU_HOST_IP     │ │
 │  │                      │  │                      │ │
 │  │  ┌────────────────┐  │  │  ┌────────────────┐  │ │
-│  │  │ VM 9000        │  │  │  │      n8n       │  │ │
-│  │  │ debian-build   │  │◄─┼──│   port 5678    │  │ │
-│  │  │ 192.168.100.50 │  │  │  └────────────────┘  │ │
+│  │  │ VM temporal    │◄─┼──┼──│      n8n       │  │ │
+│  │  │ debian-build   │  │  │  │   port 5678    │  │ │
+│  │  │ VM_BUILD_IP    │  │  │  └────────────────┘  │ │
 │  │  └───────┬────────┘  │  │  ┌────────────────┐  │ │
 │  │          │ convierte │  │  │     Packer     │  │ │
-│  │  ┌───────▼────────┐  │  │  │  proxmox plugin│  │ │
+│  │  ┌───────▼────────┐  │  │  │ proxmox plugin │  │ │
 │  │  │    Template    │  │  │  └────────────────┘  │ │
 │  │  │ debian-13-tpl  │  │  └──────────────────────┘ │
 │  │  └────────────────┘  │                           │
 │  └──────────────────────┘                           │
 │                                                     │
-│         VMnet3 NAT — 192.168.100.0/24               │
+│              VMnet NAT — SUBNET_CIDR                │
 └─────────────────────────────────────────────────────┘
 ```
+
+> Las IPs reales se configuran en `secret.pkrvars.hcl` y `preseed.cfg` de tu entorno local.
 
 ---
 
@@ -81,11 +84,11 @@ El proceso completo corre de forma autónoma en ~50 minutos sin intervención hu
 
 ## ✅ Requisitos previos
 
-- VMware Workstation con VMnet3 configurado en modo **NAT** (`192.168.100.0/24`)
-- Proxmox VE 8.4 instalado en VM VMware (`192.168.100.10`)
-- Ubuntu Server instalado en VM VMware (`192.168.100.20`)
+- VMware Workstation con red interna configurada en modo **NAT**
+- Proxmox VE 8.4 instalado como VM en VMware
+- Ubuntu Server instalado como VM en VMware
 - n8n instalado en Ubuntu (`npm install -g n8n`)
-- Packer instalado en Ubuntu con plugin de Proxmox
+- Packer instalado en Ubuntu con el plugin oficial de Proxmox
 - ISO de Debian 13 descargado en el storage local de Proxmox
 - API Token de Proxmox con rol `PVEAdmin`
 - Cuenta de Gmail con App Password habilitado
@@ -98,19 +101,16 @@ El proceso completo corre de forma autónoma en ~50 minutos sin intervención hu
 infraestructura-automatizada-proxmox/
 │
 ├── packer/
-│   ├── debian.pkr.hcl          # Configuración principal de Packer
-│   ├── secret.pkrvars.hcl.example  # Plantilla de variables secretas
+│   ├── debian.pkr.hcl              # Configuración principal de Packer
+│   ├── secret.pkrvars.hcl.example  # Plantilla de variables sensibles
 │   └── http/
-│       └── preseed.cfg         # Instalación desatendida de Debian
+│       └── preseed.cfg             # Instalación desatendida de Debian
 │
 ├── n8n/
-│   └── workflow.json           # Flujo exportado de n8n
-│
-├── docs/
-│   └── informe.pdf             # Informe técnico del proyecto
+│   └── workflow.json               # Flujo exportado de n8n
 │
 ├── scripts/
-│   └── setup-proxmox-token.sh  # Script para configurar el API token
+│   └── setup-proxmox-token.sh      # Script para configurar el API token
 │
 ├── .gitignore
 └── README.md
@@ -120,76 +120,95 @@ infraestructura-automatizada-proxmox/
 
 ## ⚙️ Configuración del ambiente
 
-### 1. Configurar API Token en Proxmox
+### 1. Clonar el repositorio
 
 ```bash
-# Crear token
-pveum user token add root@pam packer-token --privsep=0
-
-# Asignar permisos
-pveum acl modify / --token 'root@pam!packer-token' --role PVEAdmin
-
-# Verificar
-pveum acl list
+git clone https://github.com/Socap21/infraestructura-automatizada-proxmox.git
+cd infraestructura-automatizada-proxmox
 ```
 
-### 2. Configurar variables secretas de Packer
+### 2. Configurar variables sensibles
 
 ```bash
-# Copiar plantilla
 cp packer/secret.pkrvars.hcl.example packer/secret.pkrvars.hcl
-
-# Editar con tu token secret
 nano packer/secret.pkrvars.hcl
-
-# Proteger el archivo
 chmod 600 packer/secret.pkrvars.hcl
 ```
 
-### 3. Descargar ISO en Proxmox
+Contenido del archivo:
 
-En la interfaz web de Proxmox:
-```
-Storage 'local' → ISO Images → Download from URL
-URL: https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-13.x.x-amd64-netinst.iso
+```hcl
+proxmox_url          = "https://<TU_IP_PROXMOX>:8006/api2/json"
+proxmox_token_id     = "root@pam!packer-token"
+proxmox_token_secret = "<TU_TOKEN_SECRET>"
+proxmox_node         = "pve"
 ```
 
-### 4. Importar flujo en n8n
+> ⚠️ Este archivo está en `.gitignore` — nunca se subirá a GitHub.
+
+### 3. Ajustar IPs en preseed y HCL
+
+En `packer/http/preseed.cfg`:
 
 ```
-n8n → Menú (···) → Import from file → seleccionar n8n/workflow.json
+d-i netcfg/get_ipaddress string <IP_VM_BUILD>
+d-i netcfg/get_gateway   string <TU_GATEWAY>
+d-i netcfg/get_nameservers string <TU_DNS>
+```
+
+En `packer/debian.pkr.hcl`:
+
+```hcl
+ssh_host = "<IP_VM_BUILD>"
+```
+
+### 4. Configurar API Token en Proxmox
+
+```bash
+bash scripts/setup-proxmox-token.sh
+```
+
+### 5. Descargar ISO en Proxmox
+
+```
+Interfaz web Proxmox → Storage 'local' → ISO Images → Download from URL
+URL: https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/
+```
+
+### 6. Importar flujo en n8n
+
+```
+n8n → Menú (···) → Import from file → n8n/workflow.json
 ```
 
 Reconectar credenciales:
-- **SSH Private Key account** → llave privada del servidor Ubuntu
+- **SSH Private Key** → llave privada del servidor Ubuntu
 - **SMTP account** → Gmail con App Password
 
 ---
 
 ## 🚀 Uso
 
-### Ejecutar el flujo completo
+### Ejecutar desde n8n
 
-1. Abre n8n en `http://192.168.100.20:5678`
+1. Abre n8n en tu servidor Ubuntu
 2. Abre el workflow importado
 3. Clic en **"Execute workflow"**
 4. Espera ~50 minutos
 5. Revisa tu email para la notificación de resultado
 
-### Ejecutar Packer directamente (para pruebas)
+### Ejecutar Packer directamente
 
 ```bash
 cd packer/
 
-# Validar configuración
 packer validate \
-  -var "iso_url=local:iso/debian-13.3.0-amd64-netinst.iso" \
+  -var "iso_url=local:iso/<NOMBRE_ISO>.iso" \
   debian.pkr.hcl
 
-# Construir template
 PACKER_LOG=1 PACKER_LOG_PATH=/tmp/packer-debug.log \
 packer build \
-  -var "iso_url=local:iso/debian-13.3.0-amd64-netinst.iso" \
+  -var "iso_url=local:iso/<NOMBRE_ISO>.iso" \
   -var-file="secret.pkrvars.hcl" \
   debian.pkr.hcl
 ```
@@ -198,12 +217,10 @@ packer build \
 
 ## 🔄 Flujo n8n
 
-El flujo consta de 6 nodos:
-
 ```
 Manual Trigger
       ↓
-HTTP Request ──── GET cdimage.debian.org
+HTTP Request ──── Consulta repositorio oficial Debian
       ↓
 Code JavaScript ── Referencia ISO local en Proxmox
       ↓
@@ -212,17 +229,6 @@ SSH Execute ─────── packer build (via SSH a Ubuntu)
 Email Éxito ✅   Email Error ❌
 ```
 
-### Nodos configurados
-
-| Nodo | Tipo | Función |
-|---|---|---|
-| Manual Trigger | Trigger | Inicia el flujo manualmente |
-| HTTP Request | HTTP | Consulta repositorio oficial de Debian |
-| Code JavaScript | Code | Retorna referencia al ISO local de Proxmox |
-| Execute a command | SSH | Ejecuta `packer build` en Ubuntu |
-| Email Éxito | Send Email | Notifica creación exitosa del template |
-| Email Error | Send Email | Notifica fallo con mensaje de error |
-
 ---
 
 ## 📊 Resultados
@@ -230,22 +236,24 @@ Email Éxito ✅   Email Error ❌
 | Métrica | Valor |
 |---|---|
 | Tiempo total del proceso | ~50 minutos |
-| VM ID del template | 9000 |
-| Nombre del template | `debian-13-template` |
 | Sistema operativo | Debian GNU/Linux 13 (Trixie) |
 | Kernel | 6.12.63+deb13-amd64 |
-| Disco | 20 GB (local-lvm) |
+| Disco | 20 GB |
 | Memoria | 2 GB |
 | Núcleos | 2 vCPU |
 
 ---
 
-## ⚠️ Consideraciones de seguridad
+## 🔒 Seguridad
 
-- El archivo `secret.pkrvars.hcl` contiene el token secret de Proxmox — **nunca subirlo a GitHub**
-- El `.gitignore` ya excluye este archivo automáticamente
-- Usar siempre App Passwords de Google en lugar de la contraseña principal
-- El token de Proxmox debe tener solo los permisos necesarios
+| Elemento sensible | Manejo |
+|---|---|
+| Token secret de Proxmox | Archivo `secret.pkrvars.hcl` excluido por `.gitignore` |
+| IPs de la red interna | Configuradas localmente, no hardcodeadas en el repo |
+| Credenciales SSH | Almacenadas en el gestor de credenciales de n8n |
+| App Password Gmail | Configurado como credencial SMTP en n8n |
+
+> Nunca subas `secret.pkrvars.hcl` ni archivos `.pem` o `.key` al repositorio.
 
 ---
 
@@ -253,10 +261,10 @@ Email Éxito ✅   Email Error ❌
 
 **Oscar Patiño**
 
-[![GitHub](https://img.shields.io/badge/GitHub-Oscar%20Patiño-181717?logo=github)](https://github.com/OscarPatiño)
+[![GitHub](https://img.shields.io/badge/GitHub-Socap21-181717?logo=github)](https://github.com/Socap21)
 
 ---
 
 ## 📄 Licencia
 
-Este proyecto está bajo la licencia MIT — ver el archivo [LICENSE](LICENSE) para más detalles.
+Este proyecto está bajo la licencia MIT — ver [LICENSE](LICENSE) para más detalles.
