@@ -80,8 +80,8 @@ source "proxmox-iso" "debian" {
     "<enter><wait>"
   ]
 
-  ssh_username           = "root"
-  ssh_password           = "Admin2024"
+  ssh_username           = "xxxxxxxxxx"
+  ssh_password           = "xxxxxxxxxxxx"
   ssh_host               = "<IP_VM_BUILD>"
   ssh_timeout            = "90m"
   ssh_handshake_attempts = 200
